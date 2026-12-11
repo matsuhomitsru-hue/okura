@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Daily Route</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5f7;color:#142536;font:16px -apple-system,BlinkMacSystemFont,sans-serif}
+main{max-width:600px;margin:auto;padding:24px 18px}
+h1{font-size:30px;margin:8px 0}
+small,.muted{color:#607284}
+section{background:white;border-radius:20px;padding:20px;margin:16px 0;box-shadow:0 3px 15px #1231}
+button,input{font:inherit;border:1px solid #ccd5dc;border-radius:12px;padding:12px;background:white;color:inherit;max-width:100%}
+.primary{background:#163b50;color:white;border:0}
+a{color:#176b79}
+label{display:block;margin:12px 0}
+input{width:100%}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{min-width:0}
+h2{font-size:20px}
+.time{font-size:32px;font-weight:700}
+.event{border-left:3px solid #278b88;padding-left:14px;margin:20px 0}
+.muted{font-size:13px}
+</style>
+<main>
+<small>YOUR DAY, YOUR WAY</small>
+<h1>Daily Route</h1>
+<div class="row">
+<button id="prev">‹</button>
+<input type="date" id="day">
+<button id="next">›</button>
+<button id="today">今日</button>
+</div>
+<section>
+<div id="status" class="muted">ローカルモード</div>
+<h2>出発の目安</h2>
+<div class="time" id="departure">—</div>
+<p class="muted">設定した移動時間から計算。時刻表ではありません。</p>
+</section>
+<section>
+<h2>今日の予定</h2>
+<div id="events"></div>
+<button id="sync" class="primary">Googleカレンダー同期</button>
+</section>
+<section>
+<details>
+<summary>予定を追加・設定</summary>
+<label>予定名<input id="name"></label>
+<label>開始<input type="time" id="start" value="13:00"></label>
+<label>終了<input type="time" id="end" value="15:00"></label>
+<label>場所<input id="place"></label>
+<button id="add">追加</button>
+<hr>
+<label>出発地点<input id="home" placeholder="最寄り駅など"></label>
+<label>移動時間（分）<input id="travel" type="number" min="0" value="35"></label>
+<label>到着余裕（分）<input id="buffer" type="number" min="0" value="10"></label>
+<label>Google OAuth クライアントID<input id="client"></label>
+<button id="save">設定保存</button>
+<p class="muted">Google連携には認証設定が必要です。</p>
+</details>
+</section>
+</main>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+const $=id=>document.getElementById(id);
+const localDate=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+let data=JSON.parse(localStorage.getItem('dr-events')||'{}');
+let cfg=JSON.parse(localStorage.getItem('dr-config')||'{}');
+for(const k of ['home','travel','buffer','client'])if(cfg[k]!=null)$(k).value=cfg[k];
+$('day').value=localDate(new Date());
+function persist(){
+localStorage.setItem('dr-events',JSON.stringify(data));
+}
+function mins(t){
+let [h,m]=t.split(':').map(Number);
+return h*60+m;
+}
+function fmt(m){
+let n=((m%1440)+1440)%1440;
+return (m<0?'前日 ':'')+String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+}
+function render(){
+let es=(data[$('day').value]||[]).slice().sort((a,b)=>a.start.localeCompare(b.start));
+let first=es.find(e=>e.place&&e.start!=='終日');
+$('departure').textContent=first?fmt(mins(first.start)-Number($('travel').value)-Number($('buffer').value)):'—';
+$('events').replaceChildren();
+let origin=$('home').value,prev=null;
+for(const e of es){
+if(prev&&prev.end!=='終日'&&e.start!=='終日'&&mins(e.start)>mins(prev.end)){
+let p=document.createElement('p');
+p.className='muted';
+p.textContent='空き時間 '+(mins(e.start)-mins(prev.end))+'分（移動含む）';
+$('events').append(p);
+}
+let div=document.createElement('div');
+div.className='event';
+let h=document.createElement('strong');
+h.textContent=e.start+' – '+e.end+' | '+e.name;
+div.append(h);
+let p=document.createElement('p');
+p.textContent=e.place||'場所未設定';
+div.append(p);
+if(e.place){
+let a=document.createElement('a');
+a.href='https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(origin)+'&destination='+encodeURIComponent(e.place)+'&travelmode=transit';
+a.target='_blank';
+a.rel='noopener';
+a.textContent='電車・徒歩の経路を見る ↗';
+div.append(a);
+origin=e.place;
+}
+let b=document.createElement('button');
+b.textContent='削除';
+b.style.marginLeft='10px';
+b.onclick=()=>{
+data[$('day').value]=data[$('day').value].filter(x=>x!==e);
+persist();render();
+};
+div.append(b);
+$('events').append(div);
+prev=e;
+}
+if(!es.length)$('events').textContent='予定はありません。同期または手動追加してください。';
+}
+function shift(n){
+let d=new Date($('day').value+'T12:00:00');
+d.setDate(d.getDate()+n);
+$('day').value=localDate(d);
+render();
+}
+$('prev').onclick=()=>shift(-1);
+$('next').onclick=()=>shift(1);
+$('today').onclick=()=>{
+$('day').value=localDate(new Date());
+render();
+};
+$('day').onchange=render;
+$('save').onclick=()=>{
+for(const k of ['home','travel','buffer','client'])cfg[k]=$(k).value;
+localStorage.setItem('dr-config',JSON.stringify(cfg));
+render();alert('保存しました');
+};
+$('add').onclick=()=>{
+if(!$('name').value||!$('start').value||!$('end').value||$('end').value<$('start').value)return alert('予定名と正しい時間を入力してください');
+(data[$('day').value]??=[]).push({
+name:$('name').value,
+start:$('start').value,
+end:$('end').value,
+place:$('place').value
+});
+persist();render();
+};
+$('sync').onclick=()=>{
+if(!$('client').value||!window.google?.accounts?.oauth2)return alert('Google OAuthクライアントIDの設定が必要です');
+let day=$('day').value;
+google.accounts.oauth2.initTokenClient({
+client_id:$('client').value,
+scope:'https://www.googleapis.com/auth/calendar.readonly',
+callback:async r=>{
+if(!r.access_token)return alert('認証できませんでした');
+try{
+let d=new Date(day+'T00:00:00'),next=new Date(d);
+next.setDate(next.getDate()+1);
+let q=new URLSearchParams({
+timeMin:d.toISOString(),
+timeMax:next.toISOString(),
+singleEvents:'true',
+orderBy:'startTime'
+});
+let all=[],token;
+do{
+if(token)q.set('pageToken',token);
+let res=await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events?'+q,{
+headers:{Authorization:'Bearer '+r.access_token}
+});
+if(!res.ok)throw Error(res.status);
+let j=await res.json();
+all.push(...(j.items||[]));
+token=j.nextPageToken;
+}while(token);
+let time=x=>x?new Date(x).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',hour12:false}):'終日';
+data[day]=all.filter(e=>e.status!=='cancelled').map(e=>({
+name:e.summary||'予定',
+start:time(e.start.dateTime),
+end:time(e.end.dateTime),
+place:e.location||''
+}));
+persist();
+$('status').textContent='Googleカレンダー同期済み';
+render();
+}catch(e){alert('同期失敗: '+e.message)}
+}
+}).requestAccessToken();
+};
+render();
+</script>
+</html>
