@@ -195,4 +195,211 @@ render();
 };
 render();
 </script>
+  
+<script>
+(() => {
+  const settings = $('save');
+  const keyLabel = document.createElement('label');
+  keyLabel.textContent = 'Google Maps APIキー';
+
+  const key = document.createElement('input');
+  key.type = 'password';
+  key.placeholder = '新しいAPIキーを入力';
+  key.value = cfg.mapsKey || '';
+  keyLabel.append(key);
+  settings.before(keyLabel);
+
+  const oldSave = settings.onclick;
+  settings.onclick = () => {
+    cfg.mapsKey = key.value.trim();
+    oldSave();
+  };
+
+  const routeButton = document.createElement('button');
+  routeButton.textContent = '移動時間を自動計算';
+  routeButton.className = 'primary';
+  routeButton.style.marginTop = '12px';
+  $('departure').after(routeButton);
+
+  const info = document.createElement('p');
+  info.className = 'muted';
+  routeButton.after(info);
+
+  let loader;
+  let loadedKey;
+
+  async function loadMaps(apiKey) {
+    if (loader && loadedKey !== apiKey) {
+      throw Error('設定保存後にページを再読み込みしてください');
+    }
+    if (!loader) {
+      loadedKey = apiKey;
+      loader = new Promise((resolve, reject) => {
+        window.okuraMapsReady = resolve;
+        window.gm_authFailure = () => {
+          reject(Error('APIキーの認証に失敗しました'));
+        };
+        const s = document.createElement('script');
+        s.src = 'https://maps.googleapis.com/maps/api/js?key='
+          + encodeURIComponent(apiKey)
+          + '&v=weekly&loading=async&language=ja&region=JP&callback=okuraMapsReady';
+        s.async = true;
+        s.onerror = () => reject(Error('Maps読み込み失敗'));
+        document.head.append(s);
+      });
+    }
+    await loader;
+    return google.maps.importLibrary('routes');
+  }
+
+  let version = 0;
+  const originalRender = render;
+
+  render = function() {
+    version++;
+    originalRender();
+    info.textContent = '現在は手動設定の移動時間を使用';
+  };
+
+  $('day').onchange = render;
+
+  routeButton.onclick = async () => {
+    const apiKey = key.value.trim();
+    const home = $('home').value.trim();
+    if (!apiKey) return alert('APIキーを設定してください');
+    if (!home) return alert('出発地点を設定してください');
+
+    const day = $('day').value;
+    const buffer = Math.max(0, Number($('buffer').value) || 0);
+    const fallback = Math.max(0, Number($('travel').value) || 0);
+
+    const es = (data[day] || []).slice()
+      .sort((a,b) => a.start.localeCompare(b.start));
+
+    const targets = es.filter(e =>
+      e.place && e.start !== '終日'
+    );
+
+    if (!targets.length) {
+      return alert('場所と開始時刻のある予定がありません');
+    }
+
+    render();
+    const current = version;
+    routeButton.disabled = true;
+    info.textContent = 'Google Mapsで計算中…';
+
+    let origin = home;
+    let previous = null;
+    let results = [];
+
+    try {
+      const {Route} = await loadMaps(apiKey);
+
+      for (const e of targets) {
+        if (version !== current) return;
+
+        let duration = fallback;
+        let source = '手動設定';
+
+        const arrival = new Date(day + 'T' + e.start + ':00');
+        arrival.setMinutes(arrival.getMinutes() - buffer);
+
+        try {
+          if (origin.trim() === e.place.trim()) {
+            duration = 0;
+          } else {
+            const {routes} = await Route.computeRoutes({
+              origin: origin,
+              destination: e.place,
+              travelMode: 'TRANSIT',
+              arrivalTime: arrival,
+              fields: ['durationMillis']
+            });
+
+            const ms = routes?.[0]?.durationMillis;
+            if (!Number.isFinite(ms)) {
+              throw Error('経路なし');
+            }
+            duration = Math.ceil(ms / 60000);
+          }
+          source = 'Google Maps';
+        } catch (err) {
+          console.warn(err);
+        }
+
+        const departure = mins(e.start) - buffer - duration;
+
+        results.push({
+          event: e,
+          duration,
+          source,
+          departure,
+          previous
+        });
+
+        origin = e.place;
+        previous = e;
+      }
+
+      if (version !== current) return;
+
+      const first = results[0];
+
+      $('departure').textContent = fmt(first.departure);
+
+      info.textContent =
+        '移動 ' + first.duration + '分 ＋ 到着余裕 '
+        + buffer + '分（' + first.source + '）';
+
+      const cards = $('events').querySelectorAll('.event');
+
+      for (const r of results) {
+        const index = es.indexOf(r.event);
+        const card = cards[index];
+        if (!card) continue;
+
+        const p = document.createElement('p');
+        p.className = 'muted';
+        p.textContent =
+          '出発目安 ' + fmt(r.departure)
+          + ' ／ 移動 ' + r.duration + '分'
+          + '（' + r.source + '）';
+        card.append(p);
+
+        const prev = es[index - 1];
+
+        if (prev && prev.end !== '終日'
+          && mins(prev.end) >= mins(prev.start)) {
+
+          const free = r.departure - mins(prev.end);
+          const f = document.createElement('p');
+
+          f.textContent = free >= 0
+            ? '移動・到着余裕を除いた空き時間：' + free + '分（目安）'
+            : '⚠ 移動時間が約' + Math.abs(free) + '分不足';
+
+          f.style.color = free >= 0 ? '#176b79' : '#b45309';
+          card.append(f);
+        }
+      }
+
+      const credit = document.createElement('small');
+      credit.textContent = 'Google Maps';
+      $('events').append(credit);
+
+    } catch (err) {
+      if (version === current) {
+        info.textContent = '取得失敗：' + err.message
+          + '／手動設定を使用';
+      }
+    } finally {
+      routeButton.disabled = false;
+    }
+  };
+
+  render();
+})();
+</script>
+
 </html>
