@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="apple-mobile-web-app-capable" content="yes"><title>Daily Route</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#142536;font:16px -apple-system,BlinkMacSystemFont,sans-serif}main{max-width:600px;margin:auto;padding:24px 18px}h1{font-size:30px;margin:8px 0}small,.muted{color:#607284}section{background:white;border-radius:20px;padding:20px;margin:16px 0;box-shadow:0 3px 15px #1231}button,input{font:inherit;border:1px solid #ccd5dc;border-radius:12px;padding:12px;background:white;color:inherit;max-width:100%}button{white-space:nowrap}.primary{background:#163b50;color:white;border:0}a{color:#176b79}label{display:block;margin:12px 0}input{width:100%}.row{display:flex;gap:8px;align-items:center}.row input{min-width:0;flex:1;width:0}h2{font-size:20px}.time{font-size:32px;font-weight:700}.event{border-left:3px solid #278b88;padding-left:14px;margin:20px 0}.muted{font-size:13px}.error{color:#a12622;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}button:disabled{opacity:.5}</style></head><body><main><small>YOUR DAY, YOUR WAY</small><h1>Daily Route</h1><div class="row"><button id="prev">‹</button><input type="date" id="day"><button id="next">›</button><button id="today">今日</button></div><section><div id="status" class="muted">ローカルモード</div><h2>出発の目安</h2><div class="time" id="departure">—</div><button id="route" class="primary" style="margin-top:12px">移動時間を自動計算</button><p id="info" class="muted"></p><p id="error" class="error" role="status"></p><small>出発時刻は目安です。実際の運行状況を確認してください。</small></section><section><h2>今日の予定</h2><div id="events"></div><button id="sync" class="primary">Googleカレンダー同期</button></section><section><details><summary>予定を追加・設定</summary><label>予定名<input id="name"></label><label>開始<input type="time" id="start" value="13:00"></label><label>終了<input type="time" id="end" value="15:00"></label><label>場所<input id="place"></label><button id="add">追加</button><hr><label>出発地点<input id="home"></label><label>移動時間（分）<input id="travel" type="number" min="0" value="35"></label><label>到着余裕（分）<input id="buffer" type="number" min="0" value="10"></label><label>Google OAuth クライアントID<input id="client" autocapitalize="none"></label><label>Google Maps APIキー（住所→座標変換用）<input id="mapsKey" type="password" autocapitalize="none"></label><label>OKURA 認証トークン<input id="okuraToken" type="password" autocomplete="off" autocapitalize="none"></label><button id="save">設定保存</button></details></section></main><script src="https://accounts.google.com/gsi/client" async defer></script><script>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#142536;font:16px -apple-system,BlinkMacSystemFont,sans-serif}main{max-width:600px;margin:auto;padding:24px 18px}h1{font-size:30px;margin:8px 0}small,.muted{color:#607284}section{background:white;border-radius:20px;padding:20px;margin:16px 0;box-shadow:0 3px 15px #1231}button,input{font:inherit;border:1px solid #ccd5dc;border-radius:12px;padding:12px;background:white;color:inherit;max-width:100%}button{white-space:nowrap}.primary{background:#163b50;color:white;border:0}a{color:#176b79}label{display:block;margin:12px 0}input{width:100%}.row{display:flex;gap:8px;align-items:center}.row input{min-width:0;flex:1;width:0}h2{font-size:20px}.time{font-size:32px;font-weight:700}.event{border-left:3px solid #278b88;padding-left:14px;margin:20px 0}.muted{font-size:13px}.error{color:#a12622;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}button:disabled{opacity:.5}.route-detail{margin-top:12px;background:#f2f5f7;padding:12px;border-radius:12px;font-size:14px}.route-detail summary{cursor:pointer;font-weight:600}.route-step{border-left:2px solid #278b88;padding:8px 10px;margin:8px 0}.route-head{font-weight:600}.route-detail pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;max-height:300px;overflow:auto}</style></head><body><main><small>YOUR DAY, YOUR WAY</small><h1>Daily Route</h1><div class="row"><button id="prev">‹</button><input type="date" id="day"><button id="next">›</button><button id="today">今日</button></div><section><div id="status" class="muted">ローカルモード</div><h2>出発の目安</h2><div class="time" id="departure">—</div><button id="route" class="primary" style="margin-top:12px">移動時間を自動計算</button><p id="info" class="muted"></p><p id="error" class="error" role="status"></p><small>出発時刻は目安です。実際の運行状況を確認してください。</small></section><section><h2>今日の予定</h2><div id="events"></div><button id="sync" class="primary">Googleカレンダー同期</button></section><section><details><summary>予定を追加・設定</summary><label>予定名<input id="name"></label><label>開始<input type="time" id="start" value="13:00"></label><label>終了<input type="time" id="end" value="15:00"></label><label>場所<input id="place"></label><button id="add">追加</button><hr><label>出発地点<input id="home"></label><label>移動時間（分）<input id="travel" type="number" min="0" value="35"></label><label>到着余裕（分）<input id="buffer" type="number" min="0" value="10"></label><label>Google OAuth クライアントID<input id="client" autocapitalize="none"></label><label>Google Maps APIキー（住所→座標変換用）<input id="mapsKey" type="password" autocapitalize="none"></label><label>OKURA 認証トークン<input id="okuraToken" type="password" autocomplete="off" autocapitalize="none"></label><button id="save">設定保存</button></details></section></main><script src="https://accounts.google.com/gsi/client" async defer></script><script>
 const $=id=>document.getElementById(id), keys=['home','travel','buffer','client','mapsKey','okuraToken'];
 const localDate=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 let data=JSON.parse(localStorage.getItem('dr-events')||'{}'),cfg=JSON.parse(localStorage.getItem('dr-config')||'{}');
@@ -30,6 +30,43 @@ async function coordinates(place,key){
   if(!loc)throw Error('住所の座標を取得できません');
   return loc.lat()+','+loc.lng();
 }
+
+function showRoute(card,item){
+  if(!card||!item)return;
+  const d=document.createElement('details');d.className='route-detail';
+  const h=document.createElement('summary');h.textContent='乗換案内の詳細';d.append(h);
+  const add=(parent,t,cls)=>{const p=document.createElement('div');p.textContent=t;if(cls)p.className=cls;parent.append(p)};
+  const val=x=>typeof x==='string'||typeof x==='number'?String(x):'';
+  const clock=x=>val(x).match(/(?:T|\s|^)(\d{2}:\d{2})/)?.[1]||'';
+  const move=item.summary?.move||{},fare=item.summary?.fare||move.fare||{};
+  const amount=x=>typeof x==='number'?x:typeof x==='string'&&/^\d+$/.test(x)?Number(x):null;
+  const ic=amount(fare.ic??fare.ic_fare??fare.ic_total),ticket=amount(fare.unit??fare.ticket??fare.total);
+  const times=[clock(move.start_time),clock(move.goal_time??move.end_time)].filter(Boolean);
+  if(times.length)add(d,times.join(' → '),'route-head');
+  if(ic!==null)add(d,'IC運賃：'+ic.toLocaleString('ja-JP')+'円');
+  if(ticket!==null)add(d,'運賃：'+ticket.toLocaleString('ja-JP')+'円');
+  if(ic===null&&ticket===null)add(d,'運賃：取得できませんでした','muted');
+  const sections=Array.isArray(item.sections)?item.sections:[];
+  let walk=0,walkKnown=false,shown=0;
+  for(const section of sections){
+    const line=section.line||{},node=section.node||section.point||section, m=section.move||section;
+    const name=val(node.name??node.station?.name??node.spot?.name),lineName=val(line.name??line.railway?.name??section.name??m.line_name);
+    const type=val(section.type),mode=val(section.move_type??m.move_type??line.type??section.transport_type);
+    const dep=clock(section.start_time??m.start_time??node.departure_time),arr=clock(section.goal_time??section.end_time??m.goal_time??m.end_time??node.arrival_time);
+    const minutes=amount(m.time??section.time),walking=/walk|徒歩/i.test(mode+' '+lineName+' '+type);
+    const row=document.createElement('div');row.className='route-step';
+    if(walking){add(row,'徒歩'+(minutes!==null?' '+minutes+'分':''));if(minutes!==null){walk+=minutes;walkKnown=true}}
+    else if(type==='point'||type==='node'){if(name)add(row,name,'route-head');}
+    else if(lineName||mode){add(row,lineName||mode,'route-head');if(minutes!==null)add(row,minutes+'分','muted')}
+    else if(name)add(row,name,'route-head');
+    if(dep||arr)add(row,[dep&&dep+' 発',arr&&arr+' 着'].filter(Boolean).join(' ／ '),'muted');
+    if(row.childNodes.length){d.append(row);shown++}
+  }
+  if(walkKnown)add(d,'徒歩合計：'+walk+'分','muted');
+  if(!shown)add(d,'区間詳細を取得できませんでした。下のAPIデータで確認できます。','muted');
+  const raw=document.createElement('details'),rh=document.createElement('summary'),pre=document.createElement('pre');rh.textContent='API詳細データ（確認用）';pre.textContent=JSON.stringify({summary:item.summary,sections:item.sections},null,2);raw.append(rh,pre);d.append(raw);card.append(d);
+}
+
 $('route').onclick=async()=>{
   const token=$('okuraToken').value.trim(), key=$('mapsKey').value.trim(),home=$('home').value.trim();
   if(!token||!home)return alert('出発地点とOKURA認証トークンを設定してください');
@@ -40,7 +77,7 @@ $('route').onclick=async()=>{
   const coord=async p=>{if(!cache.has(p))cache.set(p,await coordinates(p,key));return cache.get(p)};
   try{for(const e of targets){
     if(version!==current)return;
-    let duration=fallback,source='手動設定',departure=mins(e.start)-buffer-fallback;
+    let routeItem=null,duration=fallback,source='手動設定',departure=mins(e.start)-buffer-fallback;
     try{
       if(origin.trim()===e.place.trim()){duration=0;departure=mins(e.start)-buffer;source='同一地点'}else{
         const arrival=new Date(day+'T'+e.start+':00+09:00');arrival.setMinutes(arrival.getMinutes()-buffer);
@@ -49,7 +86,7 @@ $('route').onclick=async()=>{
         const j=await res.json();if(!res.ok)throw Error('HTTP '+res.status+' / '+(j.upstreamStatus||'')+' '+(j.detail||j.error||''));
         const move=j.items?.[0]?.summary?.move;
         if(move?.time==null||!Number.isFinite(Number(move.time))||Number(move.time)<0)throw Error('NAVITIMEの所要時間を読み取れません');
-        duration=Math.ceil(Number(move.time));departure=mins(e.start)-buffer-duration;source='NAVITIME・到着時刻指定';
+        routeItem=j.items[0];duration=Math.ceil(Number(move.time));departure=mins(e.start)-buffer-duration;source='NAVITIME・到着時刻指定';
         const startTime=move.start_time;
         if(typeof startTime==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(startTime)){
           const actual=new Date(startTime.slice(0,19)+'+09:00');if(Number.isFinite(actual.getTime()))departure=Math.floor((actual-new Date(day+'T00:00:00+09:00'))/60000);
@@ -59,7 +96,7 @@ $('route').onclick=async()=>{
     if(version!==current)return;
     const index=es.indexOf(e),card=$('events').querySelectorAll('.event')[index];
     if(e===targets[0]){$('departure').textContent=fmt(departure);$('info').textContent=`移動 ${duration}分 ＋ 到着余裕 ${buffer}分（${source}）`}
-    if(card){const p=document.createElement('p');p.className='muted';p.textContent=`出発目安 ${fmt(departure)} ／ 移動 ${duration}分（${source}）`;card.append(p);const prev=es[index-1];if(prev&&prev.end!=='終日'&&mins(prev.end)>=mins(prev.start)){const free=departure-mins(prev.end),f=document.createElement('p');f.textContent=free>=0?'移動・到着余裕を除いた空き時間：'+free+'分（目安）':'移動時間が約'+Math.abs(free)+'分不足';card.append(f)}}
+    if(card){const p=document.createElement('p');p.className='muted';p.textContent=`出発目安 ${fmt(departure)} ／ 移動 ${duration}分（${source}）`;card.append(p);showRoute(card,routeItem);const prev=es[index-1];if(prev&&prev.end!=='終日'&&mins(prev.end)>=mins(prev.start)){const free=departure-mins(prev.end),f=document.createElement('p');f.textContent=free>=0?'移動・到着余裕を除いた空き時間：'+free+'分（目安）':'移動時間が約'+Math.abs(free)+'分不足';card.append(f)}}
     origin=e.place;
   }if(errors.length)$('error').textContent=`自動計算 ${success}/${targets.length}件成功。失敗した予定は手動設定を使用。\n`+errors.join('\n');else $('info').textContent+=' ／ 計算完了';
   }finally{$('route').disabled=false}
