@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="apple-mobile-web-app-capable" content="yes"><title>Daily Route</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#142536;font:16px -apple-system,BlinkMacSystemFont,sans-serif}main{max-width:600px;margin:auto;padding:24px 18px}h1{font-size:30px;margin:8px 0}small,.muted{color:#607284}section{background:white;border-radius:20px;padding:20px;margin:16px 0;box-shadow:0 3px 15px #1231}button,input{font:inherit;border:1px solid #ccd5dc;border-radius:12px;padding:12px;background:white;color:inherit;max-width:100%}button{white-space:nowrap}.primary{background:#163b50;color:white;border:0}a{color:#176b79}label{display:block;margin:12px 0}input{width:100%}.row{display:flex;gap:8px;align-items:center}.row input{min-width:0;flex:1;width:0}h2{font-size:20px}.time{font-size:32px;font-weight:700}.event{border-left:3px solid #278b88;padding-left:14px;margin:20px 0}.muted{font-size:13px}.error{color:#a12622;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}button:disabled{opacity:.5}</style></head><body><main><small>YOUR DAY, YOUR WAY</small><h1>Daily Route</h1><div class="row"><button id="prev">‹</button><input type="date" id="day"><button id="next">›</button><button id="today">今日</button></div><section><div id="status" class="muted">ローカルモード</div><h2>出発の目安</h2><div class="time" id="departure">—</div><button id="route" class="primary" style="margin-top:12px">移動時間を自動計算</button><p id="info" class="muted"></p><p id="error" class="error" role="status"></p><small>出発時刻は目安です。実際の運行状況を確認してください。</small></section><section><h2>今日の予定</h2><div id="events"></div><button id="sync" class="primary">Googleカレンダー同期</button></section><section><details><summary>予定を追加・設定</summary><label>予定名<input id="name"></label><label>開始<input type="time" id="start" value="13:00"></label><label>終了<input type="time" id="end" value="15:00"></label><label>場所<input id="place"></label><button id="add">追加</button><hr><label>出発地点<input id="home"></label><label>移動時間（分）<input id="travel" type="number" min="0" value="35"></label><label>到着余裕（分）<input id="buffer" type="number" min="0" value="10"></label><label>Google OAuth クライアントID<input id="client" autocapitalize="none"></label><label>Google Maps APIキー（住所→座標変換用）<input id="mapsKey" type="password" autocapitalize="none"></label><label>OKURA 認証トークン<input id="okuraToken" type="password" autocomplete="off" autocapitalize="none"></label><button id="save">設定保存</button></details></section></main><script src="https://accounts.google.com/gsi/client" async defer></script><script>
+const $=id=>document.getElementById(id), keys=['home','travel','buffer','client','mapsKey','okuraToken'];
+const localDate=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+let data=JSON.parse(localStorage.getItem('dr-events')||'{}'),cfg=JSON.parse(localStorage.getItem('dr-config')||'{}');
+for(const k of keys)if(cfg[k]!=null)$(k).value=cfg[k];$('day').value=localDate(new Date());
+const persist=()=>localStorage.setItem('dr-events',JSON.stringify(data));
+const mins=t=>{let [h,m]=t.split(':').map(Number);return h*60+m};
+const fmt=m=>{let n=((m%1440)+1440)%1440;return (m<0?'前日 ':'')+String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')};
+const num=k=>Math.max(0,Number($(k).value)||0);const events=()=> (data[$('day').value]||[]).slice().sort((a,b)=>a.start.localeCompare(b.start));
+let version=0,synced=new Set();
+function render(){version++;let es=events(),first=es.find(e=>e.place&&e.start!=='終日');$('status').textContent=synced.has($('day').value)?'Googleカレンダー同期済み':'ローカルモード';$('departure').textContent=first?fmt(mins(first.start)-num('travel')-num('buffer')):'—';$('info').textContent=`移動 ${num('travel')}分 ＋ 到着余裕 ${num('buffer')}分（手動設定）`;$('error').textContent='';$('events').replaceChildren();let origin=$('home').value,prev=null;for(const e of es){if(prev&&prev.end!=='終日'&&e.start!=='終日'&&mins(e.start)>mins(prev.end)){let p=document.createElement('p');p.className='muted';p.textContent='空き時間 '+(mins(e.start)-mins(prev.end))+'分（移動含む）';$('events').append(p)}let div=document.createElement('div');div.className='event';let h=document.createElement('strong');h.textContent=e.start+' – '+e.end+' | '+e.name;div.append(h);let p=document.createElement('p');p.textContent=e.place||'場所未設定';div.append(p);if(e.place){let a=document.createElement('a');a.href='https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(origin)+'&destination='+encodeURIComponent(e.place)+'&travelmode=transit';a.target='_blank';a.rel='noopener';a.textContent='電車・徒歩の経路を見る ↗';div.append(a);origin=e.place}let b=document.createElement('button');b.textContent='削除';b.style.marginLeft='10px';b.onclick=()=>{data[$('day').value]=data[$('day').value].filter(x=>x!==e);persist();render()};div.append(b);$('events').append(div);prev=e}if(!es.length)$('events').textContent='予定はありません。同期または手動追加してください。'}
+function shift(n){let d=new Date($('day').value+'T12:00:00');d.setDate(d.getDate()+n);$('day').value=localDate(d);render()}
+$('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);$('today').onclick=()=>{$('day').value=localDate(new Date());render()};$('day').onchange=render;
+$('save').onclick=()=>{if($('client').value.trim()&&!$('client').value.trim().endsWith('.apps.googleusercontent.com'))return alert('OAuth IDの形式を確認してください');if($('mapsKey').value.trim()&&!$('mapsKey').value.trim().startsWith('AIza'))return alert('Maps APIキーの形式を確認してください');for(const k of keys)cfg[k]=$(k).value.trim();localStorage.setItem('dr-config',JSON.stringify(cfg));render();alert('保存しました')};
+$('add').onclick=()=>{if(!$('name').value||!$('start').value||!$('end').value||$('end').value<$('start').value)return alert('予定名と正しい時間を入力してください');(data[$('day').value]??=[]).push({name:$('name').value,start:$('start').value,end:$('end').value,place:$('place').value});persist();render()};
+$('sync').onclick=()=>{if(!$('client').value||!window.google?.accounts?.oauth2)return alert('Google OAuthクライアントIDと通信状態を確認してください');let day=$('day').value;google.accounts.oauth2.initTokenClient({client_id:$('client').value.trim(),scope:'https://www.googleapis.com/auth/calendar.readonly',callback:async r=>{if(!r.access_token)return alert('認証できませんでした');try{let d=new Date(day+'T00:00:00'),next=new Date(d);next.setDate(next.getDate()+1);let q=new URLSearchParams({timeMin:d.toISOString(),timeMax:next.toISOString(),singleEvents:'true',orderBy:'startTime'}),all=[],token;do{if(token)q.set('pageToken',token);let res=await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events?'+q,{headers:{Authorization:'Bearer '+r.access_token}});if(!res.ok)throw Error(res.status);let j=await res.json();all.push(...(j.items||[]));token=j.nextPageToken}while(token);let time=x=>x?new Date(x).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',hour12:false}):'終日';data[day]=all.filter(e=>e.status!=='cancelled').map(e=>({name:e.summary||'予定',start:time(e.start.dateTime),end:time(e.end.dateTime),place:e.location||''}));persist();synced.add(day);render()}catch(e){alert('同期失敗: '+e.message)}}}).requestAccessToken()};
+let loader,loadedKey,authError;function timeout(p,ms){let timer;return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('通信タイムアウト')),ms)})]).finally(()=>clearTimeout(timer))}
+function safeError(e){let s=[e?.name,e?.code,e?.message||String(e)].filter(Boolean).join(' / ');return s.replace(/AIza[\w-]+/g,'[APIキー非表示]')}
+async function loadMaps(k){if(loader&&loadedKey!==k)throw Error('キー変更後はページを再読み込みしてください');if(!loader){loadedKey=k;loader=new Promise((resolve,reject)=>{window.okuraMapsReady=resolve;window.gm_authFailure=()=>{authError=Error('Maps API認証失敗：キー・ウェブサイト制限・請求先を確認');reject(authError)};let s=document.createElement('script');s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(k)+'&v=weekly&loading=async&language=ja&region=JP&callback=okuraMapsReady';s.async=true;s.onerror=()=>reject(Error('Maps JavaScript API読み込み失敗'));document.head.append(s)})}await timeout(loader,20000);if(authError)throw authError;return timeout(google.maps.importLibrary('geocoding'),20000)}
+const workerURL='https://okura-navitime.matsuhomitsru.workers.dev/route';
+function jstDate(d){return new Date(d.getTime()+9*3600000).toISOString().slice(0,19)}
+async function coordinates(place,key){
+  if(/^[-+]?\d+(?:\.\d+)?\s*,\s*[-+]?\d+(?:\.\d+)?$/.test(place))return place.replace(/\s/g,'');
+  if(!key.startsWith('AIza'))throw Error('住所検索にはGoogle Maps APIキーが必要です。緯度,経度でも入力できます');
+  const {Geocoder}=await loadMaps(key);
+  const r=await timeout(new Geocoder().geocode({address:place,region:'jp'}),20000);
+  const loc=r.results?.[0]?.geometry?.location;
+  if(!loc)throw Error('住所の座標を取得できません');
+  return loc.lat()+','+loc.lng();
+}
+$('route').onclick=async()=>{
+  const token=$('okuraToken').value.trim(), key=$('mapsKey').value.trim(),home=$('home').value.trim();
+  if(!token||!home)return alert('出発地点とOKURA認証トークンを設定してください');
+  const day=$('day').value,es=events(),targets=es.filter(e=>e.place&&e.start!=='終日'),buffer=num('buffer'),fallback=num('travel');
+  if(!targets.length)return alert('場所と開始時刻のある予定がありません');
+  render();const current=version;$('route').disabled=true;$('info').textContent='NAVITIMEで計算中…';
+  let origin=home,success=0,errors=[],cache=new Map();
+  const coord=async p=>{if(!cache.has(p))cache.set(p,await coordinates(p,key));return cache.get(p)};
+  try{for(const e of targets){
+    if(version!==current)return;
+    let duration=fallback,source='手動設定',departure=mins(e.start)-buffer-fallback;
+    try{
+      if(origin.trim()===e.place.trim()){duration=0;departure=mins(e.start)-buffer;source='同一地点'}else{
+        const arrival=new Date(day+'T'+e.start+':00+09:00');arrival.setMinutes(arrival.getMinutes()-buffer);
+        const q=new URLSearchParams({start:await coord(origin),goal:await coord(e.place),goal_time:jstDate(arrival)});
+        const res=await timeout(fetch(workerURL+'?'+q,{headers:{Authorization:'Bearer '+token}}),20000);
+        const j=await res.json();if(!res.ok)throw Error('HTTP '+res.status+' / '+(j.upstreamStatus||'')+' '+(j.detail||j.error||''));
+        const move=j.items?.[0]?.summary?.move;
+        if(move?.time==null||!Number.isFinite(Number(move.time))||Number(move.time)<0)throw Error('NAVITIMEの所要時間を読み取れません');
+        duration=Math.ceil(Number(move.time));departure=mins(e.start)-buffer-duration;source='NAVITIME・到着時刻指定';
+        const startTime=move.start_time;
+        if(typeof startTime==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(startTime)){
+          const actual=new Date(startTime.slice(0,19)+'+09:00');if(Number.isFinite(actual.getTime()))departure=Math.floor((actual-new Date(day+'T00:00:00+09:00'))/60000);
+        }
+      }success++;
+    }catch(err){errors.push(e.name+'：'+safeError(err).split(token).join('[認証情報非表示]'))}
+    if(version!==current)return;
+    const index=es.indexOf(e),card=$('events').querySelectorAll('.event')[index];
+    if(e===targets[0]){$('departure').textContent=fmt(departure);$('info').textContent=`移動 ${duration}分 ＋ 到着余裕 ${buffer}分（${source}）`}
+    if(card){const p=document.createElement('p');p.className='muted';p.textContent=`出発目安 ${fmt(departure)} ／ 移動 ${duration}分（${source}）`;card.append(p);const prev=es[index-1];if(prev&&prev.end!=='終日'&&mins(prev.end)>=mins(prev.start)){const free=departure-mins(prev.end),f=document.createElement('p');f.textContent=free>=0?'移動・到着余裕を除いた空き時間：'+free+'分（目安）':'移動時間が約'+Math.abs(free)+'分不足';card.append(f)}}
+    origin=e.place;
+  }if(errors.length)$('error').textContent=`自動計算 ${success}/${targets.length}件成功。失敗した予定は手動設定を使用。\n`+errors.join('\n');else $('info').textContent+=' ／ 計算完了';
+  }finally{$('route').disabled=false}
+};render();
+</script></body></html>
