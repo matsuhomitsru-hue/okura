@@ -40,29 +40,29 @@ function showRoute(card,item){
   const clock=x=>val(x).match(/(?:T|\s|^)(\d{2}:\d{2})/)?.[1]||'';
   const move=item.summary?.move||{},fare=item.summary?.fare||move.fare||{};
   const amount=x=>typeof x==='number'?x:typeof x==='string'&&/^\d+$/.test(x)?Number(x):null;
-  const ic=amount(fare.ic??fare.ic_fare??fare.ic_total),ticket=amount(fare.unit??fare.ticket??fare.total);
-  const times=[clock(move.start_time),clock(move.goal_time??move.end_time)].filter(Boolean);
+  const ic=amount(fare.ic??fare.ic_fare??fare.ic_total),ticket=amount(fare.unit_0??fare.unit??fare.ticket??fare.total);
+  const times=[clock(move.from_time??move.start_time),clock(move.to_time??move.goal_time??move.end_time)].filter(Boolean);
   if(times.length)add(d,times.join(' → '),'route-head');
   if(ic!==null)add(d,'IC運賃：'+ic.toLocaleString('ja-JP')+'円');
-  if(ticket!==null)add(d,'運賃：'+ticket.toLocaleString('ja-JP')+'円');
+  if(ticket!==null)add(d,'運賃（API unit_0）：'+ticket.toLocaleString('ja-JP')+'円');
   if(ic===null&&ticket===null)add(d,'運賃：取得できませんでした','muted');
   const sections=Array.isArray(item.sections)?item.sections:[];
   let walk=0,walkKnown=false,shown=0;
   for(const section of sections){
-    const line=section.line||{},node=section.node||section.point||section, m=section.move||section;
+    const line=section.transport||section.line||{},node=section.node||section.point||section, m=section;
     const name=val(node.name??node.station?.name??node.spot?.name),lineName=val(line.name??line.railway?.name??section.name??m.line_name);
-    const type=val(section.type),mode=val(section.move_type??m.move_type??line.type??section.transport_type);
-    const dep=clock(section.start_time??m.start_time??node.departure_time),arr=clock(section.goal_time??section.end_time??m.goal_time??m.end_time??node.arrival_time);
+    const type=val(section.type),mode=val(section.move_type??section.move??line.type??section.transport_type);
+    const dep=clock(section.from_time??section.start_time??node.departure_time),arr=clock(section.to_time??section.goal_time??section.end_time??node.arrival_time);
     const minutes=amount(m.time??section.time),walking=/walk|徒歩/i.test(mode+' '+lineName+' '+type);
     const row=document.createElement('div');row.className='route-step';
     if(walking){add(row,'徒歩'+(minutes!==null?' '+minutes+'分':''));if(minutes!==null){walk+=minutes;walkKnown=true}}
-    else if(type==='point'||type==='node'){if(name)add(row,name,'route-head');}
+    else if(type==='point'||type==='node'){if(name)add(row,name==='start'?'出発地点':name==='goal'?'目的地':name,'route-head');if(node.gateway)add(row,'出入口：'+node.gateway,'muted');}
     else if(lineName||mode){add(row,lineName||mode,'route-head');if(minutes!==null)add(row,minutes+'分','muted')}
-    else if(name)add(row,name,'route-head');
+    else if(name)add(row,name==='start'?'出発地点':name==='goal'?'目的地':name,'route-head');if(node.gateway)add(row,'出入口：'+node.gateway,'muted');
     if(dep||arr)add(row,[dep&&dep+' 発',arr&&arr+' 着'].filter(Boolean).join(' ／ '),'muted');
-    if(row.childNodes.length){d.append(row);shown++}
+    if(walking&&amount(section.distance)!==null)add(row,'徒歩距離：'+section.distance+'m','muted');if(/^#[0-9a-f]{6}$/i.test(line.color||''))row.style.borderLeftColor=line.color;if(row.childNodes.length){d.append(row);shown++}
   }
-  if(walkKnown)add(d,'徒歩合計：'+walk+'分','muted');
+  if(amount(move.transit_count)!==null)add(d,'乗換：'+move.transit_count+'回','muted');if(amount(move.walk_distance)!==null)add(d,'徒歩距離合計：'+move.walk_distance+'m','muted');if(walkKnown)add(d,'徒歩合計：'+walk+'分','muted');
   if(!shown)add(d,'区間詳細を取得できませんでした。下のAPIデータで確認できます。','muted');
   const raw=document.createElement('details'),rh=document.createElement('summary'),pre=document.createElement('pre');rh.textContent='API詳細データ（確認用）';pre.textContent=JSON.stringify({summary:item.summary,sections:item.sections},null,2);raw.append(rh,pre);d.append(raw);card.append(d);
 }
@@ -87,7 +87,7 @@ $('route').onclick=async()=>{
         const move=j.items?.[0]?.summary?.move;
         if(move?.time==null||!Number.isFinite(Number(move.time))||Number(move.time)<0)throw Error('NAVITIMEの所要時間を読み取れません');
         routeItem=j.items[0];duration=Math.ceil(Number(move.time));departure=mins(e.start)-buffer-duration;source='NAVITIME・到着時刻指定';
-        const startTime=move.start_time;
+        const startTime=move.from_time??move.start_time;
         if(typeof startTime==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(startTime)){
           const actual=new Date(startTime.slice(0,19)+'+09:00');if(Number.isFinite(actual.getTime()))departure=Math.floor((actual-new Date(day+'T00:00:00+09:00'))/60000);
         }
